@@ -1,0 +1,41 @@
+---
+- name: Run Linux postbuild configuration
+  hosts: all
+  become: true
+  gather_facts: true
+
+  vars:
+    linux_postbuild_root_vg: rootvg
+    linux_postbuild_root_lv: rootlv
+    linux_postbuild_root_size: 10g
+
+  tasks:
+    - name: Ensure root logical volume has adequate space
+      community.general.lvol:
+        vg: "{{ linux_postbuild_root_vg }}"
+        lv: "{{ linux_postbuild_root_lv }}"
+        size: "{{ linux_postbuild_root_size }}"
+        resizefs: true
+      when:
+        - ansible_facts['lvm'] is defined
+        - linux_postbuild_root_vg in ansible_facts['lvm']['vgs']
+        - linux_postbuild_root_lv in ansible_facts['lvm']['lvs']
+
+    - name: Set hostname when vm_name is provided
+      ansible.builtin.hostname:
+        name: "{{ vm_name | lower }}"
+      when:
+        - vm_name is defined
+        - vm_name | length > 0
+
+    - name: Clean DNF cache
+      ansible.builtin.command: dnf clean all
+      changed_when: false
+      when:
+        - ansible_facts['os_family'] == 'RedHat'
+
+    - name: Clean APT cache
+      ansible.builtin.apt:
+        autoclean: true
+      when:
+        - ansible_facts['os_family'] == 'Debian'
