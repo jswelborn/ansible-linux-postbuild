@@ -5,21 +5,19 @@
   gather_facts: true
 
   vars:
-    linux_postbuild_root_vg: rootvg
-    linux_postbuild_root_lv: rootlv
-    linux_postbuild_root_size: 10g
+    linux_postbuild_root_device: /dev/rootvg/rootlv
+    linux_postbuild_root_size: 10
 
   tasks:
-    - name: Ensure root logical volume has adequate space
-      community.general.lvol:
-        vg: "{{ linux_postbuild_root_vg }}"
-        lv: "{{ linux_postbuild_root_lv }}"
-        size: "{{ linux_postbuild_root_size }}"
-        resizefs: true
+    - name: Check current root logical volume size
+      ansible.builtin.command: "lvs --noheadings --units g --nosuffix -o LV_SIZE {{ linux_postbuild_root_device }}"
+      register: root_lv_size
+      changed_when: false
+
+    - name: Expand root logical volume
+      ansible.builtin.command: "lvextend -r -L {{ linux_postbuild_root_size }}G {{ linux_postbuild_root_device }}"
       when:
-        - ansible_facts['lvm'] is defined
-        - linux_postbuild_root_vg in ansible_facts['lvm']['vgs']
-        - linux_postbuild_root_lv in ansible_facts['lvm']['lvs']
+        - root_lv_size.stdout | trim | float < linux_postbuild_root_size
 
     - name: Set hostname when vm_name is provided
       ansible.builtin.hostname:
