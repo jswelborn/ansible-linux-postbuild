@@ -9,15 +9,30 @@
     linux_postbuild_root_size: 10
 
   tasks:
+    - name: Check if root logical volume exists
+      ansible.builtin.stat:
+        path: "{{ linux_postbuild_root_device }}"
+      register: root_lv
+
     - name: Check current root logical volume size
       ansible.builtin.command: "lvs --noheadings --units g --nosuffix -o LV_SIZE {{ linux_postbuild_root_device }}"
       register: root_lv_size
       changed_when: false
+      failed_when: false
+      when:
+        - root_lv.stat.exists
 
     - name: Expand root logical volume
       ansible.builtin.command: "lvextend -r -L {{ linux_postbuild_root_size }}G {{ linux_postbuild_root_device }}"
       when:
+        - root_lv.stat.exists
         - root_lv_size.stdout | trim | float < linux_postbuild_root_size
+
+    - name: Skip root logical volume expansion when LVM root device is not present
+      ansible.builtin.debug:
+        msg: "Root LVM device {{ linux_postbuild_root_device }} not found; skipping root volume expansion."
+      when:
+        - not root_lv.stat.exists
 
     - name: Set hostname when vm_name is provided
       ansible.builtin.hostname:
