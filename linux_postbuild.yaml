@@ -8,6 +8,14 @@
     linux_postbuild_root_device: /dev/rootvg/rootlv
     linux_postbuild_root_size: 10
 
+    linux_postbuild_hostname: >-
+      {{
+        vm_name
+        | default(inventory_hostname, true)
+        | trim
+        | lower
+      }}
+
   tasks:
     - name: Check if root logical volume exists
       ansible.builtin.stat:
@@ -15,7 +23,10 @@
       register: root_lv
 
     - name: Check current root logical volume size
-      ansible.builtin.command: "lvs --noheadings --units g --nosuffix -o LV_SIZE {{ linux_postbuild_root_device }}"
+      ansible.builtin.command:
+        cmd: >-
+          lvs --noheadings --units g --nosuffix
+          -o LV_SIZE {{ linux_postbuild_root_device }}
       register: root_lv_size
       changed_when: false
       failed_when: false
@@ -23,26 +34,38 @@
         - root_lv.stat.exists
 
     - name: Expand root logical volume
-      ansible.builtin.command: "lvextend -r -L {{ linux_postbuild_root_size }}G {{ linux_postbuild_root_device }}"
+      ansible.builtin.command:
+        cmd: >-
+          lvextend -r -L {{ linux_postbuild_root_size }}G
+          {{ linux_postbuild_root_device }}
       when:
         - root_lv.stat.exists
         - root_lv_size.stdout | trim | float < linux_postbuild_root_size
 
     - name: Skip root logical volume expansion when LVM root device is not present
       ansible.builtin.debug:
-        msg: "Root LVM device {{ linux_postbuild_root_device }} not found; skipping root volume expansion."
+        msg: >-
+          Root LVM device {{ linux_postbuild_root_device }} not found;
+          skipping root volume expansion.
       when:
         - not root_lv.stat.exists
 
-    - name: Set hostname when vm_name is provided
+    - name: Show resolved hostname
+      ansible.builtin.debug:
+        msg:
+          vm_name: "{{ vm_name | default('not provided') }}"
+          inventory_hostname: "{{ inventory_hostname }}"
+          resolved_hostname: "{{ linux_postbuild_hostname }}"
+
+    - name: Set hostname
       ansible.builtin.hostname:
-        name: "{{ vm_name | lower }}"
+        name: "{{ linux_postbuild_hostname }}"
       when:
-        - vm_name is defined
-        - vm_name | length > 0
+        - linux_postbuild_hostname | length > 0
 
     - name: Clean DNF cache
-      ansible.builtin.command: dnf clean all
+      ansible.builtin.command:
+        cmd: dnf clean all
       changed_when: false
       when:
         - ansible_facts['os_family'] == 'RedHat'
